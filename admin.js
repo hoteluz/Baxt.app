@@ -208,17 +208,189 @@ async function ensureUsersInMap(ids) {
   cacheUsersIntoMap(data);
 }
 
+// ==========================================
+// 0. ZAMONAVIY DIZAYN (Header, Pastki menyu, Limit qatorini yashirish)
+// ==========================================
+
+function injectBaxtDesignStyles() {
+  if (document.getElementById('baxt-design-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'baxt-design-styles';
+  style.textContent = `
+    .baxt-brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .baxt-ring-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #0d9488 0%, #059669 55%, #f59e0b 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 14px rgba(13, 148, 136, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+      flex-shrink: 0;
+      position: relative;
+    }
+    .baxt-ring-badge::after {
+      content: '';
+      position: absolute;
+      inset: 2px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      pointer-events: none;
+    }
+    .baxt-ring-emoji {
+      font-size: 21px;
+      line-height: 1;
+      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.18));
+    }
+    .baxt-wordmark {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 1.4rem;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: 0.02em;
+      background: linear-gradient(135deg, #0f766e 0%, #0d9488 50%, #d97706 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .baxt-tagline {
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #0f766e;
+      opacity: 0.72;
+      margin-top: 2px;
+      text-transform: uppercase;
+    }
+    .baxt-nav-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      line-height: 1;
+    }
+    .baxt-nav-icon svg {
+      width: 22px;
+      height: 22px;
+      stroke-width: 1.9;
+    }
+    button.baxt-nav-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+const BAXT_NAV_SVGS = {
+  discover: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.35-9.5-8.5C.9 8.8 2.4 5.5 6 5.2c1.9-.15 3.6.8 4.6 2.3L12 9.4l1.4-1.9c1-1.5 2.7-2.45 4.6-2.3 3.6.3 5.1 3.6 3.5 6.3C19 15.65 12 20 12 20z"/><path d="M12 5.2V3"/><path d="M16.5 4.2l1.2-1.4"/><path d="M7.5 4.2L6.3 2.8"/></svg>`,
+  likes: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2.5 7l9.5 6.2L21.5 7"/><path d="M12 10.6c-.8-1.1-2.5-1.1-2.5.4 0 1.2 2.5 2.7 2.5 2.7s2.5-1.5 2.5-2.7c0-1.5-1.7-1.5-2.5-.4z" fill="currentColor" stroke="none"/></svg>`,
+  chat: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/><circle cx="9.2" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="15.8" cy="12" r="1" fill="currentColor" stroke="none"/></svg>`,
+  profile: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>`,
+  premium: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l2.2-10 4.6 4.2L12 5l2.2 6.2L18.8 7 21 17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M6 15.5h12"/></svg>`,
+  admin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>`
+};
+
+function upgradeBaxtHeader() {
+  injectBaxtDesignStyles();
+  const isRu = typeof APP_STATE !== 'undefined' && APP_STATE.lang === 'ru';
+  const taglineText = isRu ? 'Семья · Доверие · Счастье' : 'Oila · Ishonch · Baxt';
+
+  const existingTag = document.getElementById('baxt-header-tagline');
+  if (existingTag) {
+    existingTag.textContent = taglineText;
+    return;
+  }
+
+  const header = document.querySelector('header');
+  if (!header) return;
+
+  const candidates = Array.from(header.querySelectorAll('div, a, span, h1'));
+  const brandEl = candidates.find(el => {
+    if (el.dataset.baxtStyled === '1') return false;
+    const txt = (el.textContent || '').trim();
+    return txt.includes('Baxt') && el.children.length <= 3 && txt.length <= 20;
+  });
+
+  if (!brandEl) return;
+  brandEl.dataset.baxtStyled = '1';
+  brandEl.className = 'baxt-brand-wrap';
+  brandEl.innerHTML = `
+    <span class="baxt-ring-badge" aria-hidden="true">
+      <span class="baxt-ring-emoji">💍</span>
+    </span>
+    <span style="display:flex;flex-direction:column;">
+      <span class="baxt-wordmark">Baxt</span>
+      <span id="baxt-header-tagline" class="baxt-tagline">${taglineText}</span>
+    </span>
+  `;
+}
+
+function upgradeBaxtBottomNav() {
+  injectBaxtDesignStyles();
+  const tabKeys = ['discover', 'likes', 'chat', 'profile', 'premium'];
+
+  tabKeys.forEach(tab => {
+    const btn =
+      document.querySelector(`button[onclick*="switchTab('${tab}')"]`) ||
+      document.querySelector(`button[onclick*="switchTab(\\"${tab}\\")"]`);
+    if (!btn) return;
+
+    btn.classList.add('baxt-nav-btn');
+
+    if (tab === 'premium' && isCurrentUserAdmin()) {
+      return;
+    }
+
+    const svgHtml = BAXT_NAV_SVGS[tab];
+    if (!svgHtml) return;
+
+    let iconSpan = btn.querySelector('.baxt-nav-icon');
+    if (iconSpan) {
+      if (iconSpan.dataset.iconKey !== tab) {
+        iconSpan.dataset.iconKey = tab;
+        iconSpan.innerHTML = svgHtml;
+      }
+      return;
+    }
+
+    const firstSpan = Array.from(btn.querySelectorAll('span')).find(s => {
+      return !s.className.includes('absolute') && !s.className.includes('badge');
+    });
+    if (firstSpan) {
+      firstSpan.className = 'baxt-nav-icon';
+      firstSpan.dataset.iconKey = tab;
+      firstSpan.innerHTML = svgHtml;
+    }
+  });
+}
+
+// Tanishuv bo'limi tepasidagi "Oila qurish uchun jiddiy anketalar / 3/3" va eski limit qatorini yashirish
 function hideTanishuvTopLimitBar() {
   const divs = document.querySelectorAll('div');
   for (let i = 0; i < divs.length; i++) {
     const el = divs[i];
     if (el.style.display === 'none') continue;
-    const txt = el.textContent || '';
-    if (
-      (/o['‘’`]?zbekiston\s+bo['‘’`]?ylab|по\s+всему\s+узбекистану/i.test(txt)) &&
-      !/barcha\s+viloyat|все\s+области|tanishuv/i.test(txt) &&
-      txt.length < 120
-    ) {
+    const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!txt || txt.length > 90) continue;
+
+    const isOldBanner =
+      /o['‘’`]?zbekiston\s+bo['‘’`]?ylab|по\s+всему\s+узбекистану/i.test(txt) &&
+      !/barcha\s+viloyat|все\s+области/i.test(txt);
+
+    const isNewBaxtBanner =
+      /oila\s+qurish\s+uchun\s+jiddiy\s+anketalar|серь[её]зные\s+анкеты\s+для\s+создания\s+семьи/i.test(txt);
+
+    if (isOldBanner || isNewBaxtBanner) {
       el.style.display = 'none';
     }
   }
@@ -304,16 +476,16 @@ window.renderProfileTab = function () {
         </div>
       </div>
 
-      <div class="p-3 rounded-2xl bg-[#effaf5] border border-[#dbece4] flex items-center justify-between gap-2 text-xs">
+      <div class="p-3 rounded-2xl bg-[#effaf5] border border-[#dbece4] space-y-2 text-xs">
         <div class="font-bold text-slate-700">
-          ⏱️ ${isRu ? 'Лимит за 24ч:' : '24 soatlik limit:'}
+          ${isRu ? 'Kunlik бесплатный лимит предложений:' : "Kunlik bepul taklif jo'natish limiti:"}
         </div>
-        <div class="flex items-center gap-2 font-extrabold">
-          <span class="px-2 py-1 rounded-lg bg-white border border-[#dbece4] text-rose-600">
+        <div class="flex flex-wrap items-center gap-2 font-extrabold">
+          <span class="px-2.5 py-1 rounded-lg bg-white border border-[#dbece4] text-teal-800">
             💍 ${prem ? '∞' : `${leftLikes}/${maxLikes}`}
           </span>
-          <span class="px-2 py-1 rounded-lg bg-white border border-[#dbece4] text-amber-600">
-            ⭐ ${leftSuper}/${maxSuper}
+          <span class="px-2.5 py-1 rounded-lg bg-white border border-[#dbece4] text-amber-700">
+            ⭐ ${leftSuper} ${isRu ? 'особое предложение' : 'ta muhim taklif'}
           </span>
         </div>
       </div>
@@ -733,6 +905,7 @@ function syncAdminNavTab() {
   const btn = getAdminNavButton();
   if (!btn) return;
 
+  injectBaxtDesignStyles();
   const isRu = typeof APP_STATE !== 'undefined' && APP_STATE.lang === 'ru';
   const labelText = isRu ? 'Админ' : 'Admin';
   const unreadInbox = getUnreadInboxCount();
@@ -740,16 +913,17 @@ function syncAdminNavTab() {
   if (
     btn.dataset.adminLabel === labelText &&
     btn.textContent.includes(labelText) &&
-    btn.dataset.adminUnread === String(unreadInbox)
+    btn.dataset.adminUnread === String(unreadInbox) &&
+    btn.querySelector('.baxt-nav-icon[data-icon-key="admin"]')
   ) {
     return;
   }
 
   btn.dataset.adminLabel = labelText;
   btn.dataset.adminUnread = String(unreadInbox);
-  btn.classList.add('relative');
+  btn.classList.add('relative', 'baxt-nav-btn');
   btn.innerHTML = `
-    <span class="text-lg leading-none">🛡️</span>
+    <span class="baxt-nav-icon" data-icon-key="admin">${BAXT_NAV_SVGS.admin}</span>
     <span class="text-[10px] font-bold mt-0.5">${labelText}</span>
     ${
       unreadInbox > 0
@@ -1803,6 +1977,8 @@ window.adminDeleteUser = async function (userId) {
 
 document.addEventListener('DOMContentLoaded', () => {
   hideTanishuvTopLimitBar();
+  upgradeBaxtHeader();
+  upgradeBaxtBottomNav();
   if (ensureAdminState()) {
     loadAdminDashboardData(false);
   } else {
@@ -1811,6 +1987,8 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 window.addEventListener('load', () => {
   hideTanishuvTopLimitBar();
+  upgradeBaxtHeader();
+  upgradeBaxtBottomNav();
   if (!ensureAdminState()) {
     checkUserUnreadAdminReplies();
   }
@@ -1828,6 +2006,8 @@ let _adminBootTries = 0;
 const _adminBootWatcher = setInterval(() => {
   _adminBootTries++;
   hideTanishuvTopLimitBar();
+  upgradeBaxtHeader();
+  upgradeBaxtBottomNav();
   if (ensureAdminState()) {
     if (typeof renderProfileTab === 'function' && document.getElementById('profile-summary-card')) {
       renderProfileTab();
