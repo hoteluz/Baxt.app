@@ -1,5 +1,5 @@
 // ==========================================
-// BAXT APP - PROFIL, OBUNA VA ADMIN (admin.js)
+// OILA APP - PROFIL, OBUNA VA ADMIN (admin.js)
 // ==========================================
 
 const ADMIN_TELEGRAM_IDS = ['8495733514'];
@@ -7,6 +7,9 @@ const ADMIN_REPLY_PREFIX = '__ADMIN_REPLY__:';
 const ADMIN_INBOX_SEEN_KEY = 'baxt_admin_inbox_seen_ts';
 const USER_ADMIN_REPLY_SEEN_KEY = 'baxt_user_admin_reply_seen_ts';
 const ADMIN_PAGE_SIZE = 20;
+
+const OILA_LOGO_DATA_URI =
+  'data:image/webp;base64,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';
 
 let _adminSearchTimer = null;
 let _userAdminReplyTimer = null;
@@ -184,7 +187,7 @@ async function checkUserUnreadAdminReplies() {
   if (unreadCount > _lastUserUnreadAdminCount) {
     const isRu = typeof APP_STATE !== 'undefined' && APP_STATE.lang === 'ru';
     if (typeof playNotifSound === 'function') {
-      playNotifSound('Baxt', isRu ? '🛡️ Новый ответ от админа!' : '🛡️ Admindan yangi javob!');
+      playNotifSound('Oila', isRu ? '🛡️ Новый ответ от админа!' : '🛡️ Admindan yangi javob!');
     }
     adminToast(
       isRu ? '🛡️ Новый ответ от админа! Нажмите, чтобы открыть' : "🛡️ Admindan javob keldi! Ko'rish uchun bosing",
@@ -225,29 +228,13 @@ function injectBaxtDesignStyles() {
       align-items: center;
       gap: 8px;
     }
-    .baxt-ring-clean {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 34px;
-      height: 34px;
-      background: transparent;
+    .oila-logo-img {
+      width: 40px;
+      height: 38px;
+      object-fit: contain;
+      display: block;
       flex-shrink: 0;
-    }
-    .baxt-ring-emoji {
-      font-size: 27px;
-      line-height: 1;
-      filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.12));
-    }
-    .baxt-mini-heart {
-      position: absolute;
-      top: -2px;
-      right: -3px;
-      width: 14px;
-      height: 14px;
-      color: #f43f5e;
-      filter: drop-shadow(0 1px 2px rgba(244, 63, 94, 0.35));
+      filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.08));
     }
     .baxt-wordmark {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -330,28 +317,27 @@ const BAXT_NAV_SVGS = {
   admin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="currentColor" fill-opacity="0.16"/><path d="M9 12l2 2 4-4"/></svg>`
 };
 
+function getOilaBrandInnerHtml(taglineText) {
+  return `
+    <img src="${OILA_LOGO_DATA_URI}" alt="Oila" class="oila-logo-img" />
+    <span style="display:flex;flex-direction:column;">
+      <span class="baxt-wordmark">Oila</span>
+      <span id="baxt-header-tagline" class="baxt-tagline">${taglineText}</span>
+    </span>
+  `;
+}
+
 function upgradeBaxtHeader() {
   injectBaxtDesignStyles();
   const isRu = typeof APP_STATE !== 'undefined' && APP_STATE.lang === 'ru';
-  const taglineText = isRu ? 'Семья и доверие' : 'Oila va ishonch';
+  const taglineText = isRu ? 'Счастье и доверие' : 'Baxt va ishonch';
 
   const existingTag = document.getElementById('baxt-header-tagline');
   if (existingTag) {
     existingTag.textContent = taglineText;
     const styledParent = existingTag.closest('.baxt-brand-wrap');
-    if (styledParent && !styledParent.querySelector('.baxt-ring-clean')) {
-      styledParent.innerHTML = `
-        <span class="baxt-ring-clean" aria-hidden="true">
-          <span class="baxt-ring-emoji">💍</span>
-          <svg class="baxt-mini-heart" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
-          </svg>
-        </span>
-        <span style="display:flex;flex-direction:column;">
-          <span class="baxt-wordmark">Baxt</span>
-          <span id="baxt-header-tagline" class="baxt-tagline">${taglineText}</span>
-        </span>
-      `;
+    if (styledParent && !styledParent.querySelector('.oila-logo-img')) {
+      styledParent.innerHTML = getOilaBrandInnerHtml(taglineText);
     }
     return;
   }
@@ -363,24 +349,13 @@ function upgradeBaxtHeader() {
   const brandEl = candidates.find(el => {
     if (el.dataset.baxtStyled === '1') return false;
     const txt = (el.textContent || '').trim();
-    return txt.includes('Baxt') && el.children.length <= 3 && txt.length <= 20;
+    return (txt.includes('Baxt') || txt.includes('Oila')) && el.children.length <= 3 && txt.length <= 20;
   });
 
   if (!brandEl) return;
   brandEl.dataset.baxtStyled = '1';
   brandEl.className = 'baxt-brand-wrap';
-  brandEl.innerHTML = `
-    <span class="baxt-ring-clean" aria-hidden="true">
-      <span class="baxt-ring-emoji">💍</span>
-      <svg class="baxt-mini-heart" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
-      </svg>
-    </span>
-    <span style="display:flex;flex-direction:column;">
-      <span class="baxt-wordmark">Baxt</span>
-      <span id="baxt-header-tagline" class="baxt-tagline">${taglineText}</span>
-    </span>
-  `;
+  brandEl.innerHTML = getOilaBrandInnerHtml(taglineText);
 }
 
 function upgradeBaxtBottomNav() {
@@ -1026,7 +1001,7 @@ async function renderAdminDashboardPage() {
       <div class="bg-gradient-to-r from-teal-700 to-emerald-600 text-white rounded-3xl p-4 shadow-sm flex items-center justify-between gap-2">
         <div>
           <div class="text-base font-extrabold">🛡️ ${isRu ? 'Админ-панель' : 'Admin Panel'}</div>
-          <div class="text-[11px] text-teal-100">${isRu ? 'Управление приложением Baxt' : 'Baxt ilovasini boshqarish'}</div>
+          <div class="text-[11px] text-teal-100">${isRu ? 'Управление приложением Oila' : 'Oila ilovasini boshqarish'}</div>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           <button type="button" onclick="toggleAdminObunaPreview()" class="px-2.5 py-1.5 rounded-xl bg-white/20 active:scale-95 text-xs font-bold">
