@@ -96,18 +96,25 @@ async function setLanguage(lang, fromStart) {
     enterApp();
   } else {
     initDiscoverFilters();
-    updateBackBar(APP_STATE.activeTab);
-    renderActiveTab();
+    const editView = document.getElementById('view-edit-profile');
+    if (editView && !editView.classList.contains('hidden')) {
+      refreshRegRegionLabels();
+    } else {
+      updateBackBar(APP_STATE.activeTab);
+      renderActiveTab();
+    }
   }
 }
 
 function applyI18n() {
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const key = el.getAttribute('data-i18n');
-    el.textContent = t(key);
+    if (key) el.textContent = t(key);
   });
-  const locInput = document.getElementById('filter-current-loc');
-  if (locInput) locInput.placeholder = t('currentLocPlaceholder');
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+    const key = el.getAttribute('data-i18n-placeholder');
+    if (key) el.placeholder = t(key);
+  });
 
   const btnUz = document.getElementById('btn-lang-uz');
   const btnRu = document.getElementById('btn-lang-ru');
@@ -115,6 +122,20 @@ function applyI18n() {
     btnUz.className = `px-2.5 py-1 rounded-lg text-xs font-bold transition ${APP_STATE.lang === 'uz' ? 'bg-teal-600 text-white' : 'text-slate-600'}`;
     btnRu.className = `px-2.5 py-1 rounded-lg text-xs font-bold transition ${APP_STATE.lang === 'ru' ? 'bg-teal-600 text-white' : 'text-slate-600'}`;
   }
+}
+
+function refreshRegRegionLabels() {
+  const regSel = document.getElementById('reg-region');
+  const citySel = document.getElementById('reg-city');
+  if (!regSel) return;
+  const curReg = regSel.value;
+  const curCity = citySel ? citySel.value : '';
+  regSel.innerHTML = Object.keys(UZ_REGIONS).map(r => {
+    const label = typeof getRegionLabel === 'function' ? getRegionLabel(r) : r;
+    return `<option value="${r}">${label}</option>`;
+  }).join('');
+  if (curReg && UZ_REGIONS[curReg]) regSel.value = curReg;
+  onRegRegionChange(curCity);
 }
 
 async function enterApp() {
@@ -219,6 +240,17 @@ function renderActiveTab() {
 }
 
 // --- RO'YXATDAN O'TISH VA TAHRIRLASH ---
+function onMaritalStatusChange() {
+  const marital = document.getElementById('reg-marital')?.value || 'single';
+  const prevEl = document.getElementById('reg-prev-married');
+  if (!prevEl) return;
+  if (marital === 'divorced' || marital === 'widowed') {
+    prevEl.value = 'true';
+  } else {
+    prevEl.value = 'false';
+  }
+}
+
 function openEditProfileForm(isEdit) {
   const isRu = APP_STATE.lang === 'ru';
   APP_STATE.isEditingProfile = isEdit;
@@ -231,8 +263,13 @@ function openEditProfileForm(isEdit) {
   document.getElementById('view-edit-profile').classList.remove('hidden');
   document.getElementById('btn-cancel-edit').classList.toggle('hidden', !isEdit);
 
+  applyI18n();
+
   const regSel = document.getElementById('reg-region');
-  regSel.innerHTML = Object.keys(UZ_REGIONS).map(r => `<option value="${r}">${r}</option>`).join('');
+  regSel.innerHTML = Object.keys(UZ_REGIONS).map(r => {
+    const label = typeof getRegionLabel === 'function' ? getRegionLabel(r) : r;
+    return `<option value="${r}">${label}</option>`;
+  }).join('');
 
   const p = APP_STATE.profile;
   if (isEdit && p) {
@@ -240,8 +277,10 @@ function openEditProfileForm(isEdit) {
     document.getElementById('reg-last-name').value = p.last_name || '';
     document.getElementById('reg-age').value = p.age || 22;
     document.getElementById('reg-gender').value = p.gender || 'male';
-    document.getElementById('reg-marital').value = p.marital_status || 'single';
-    document.getElementById('reg-prev-married').value = String(!!p.previously_married);
+    const maritalVal = (p.marital_status === 'divorced' || p.marital_status === 'widowed') ? p.marital_status : 'single';
+    document.getElementById('reg-marital').value = maritalVal;
+    document.getElementById('reg-prev-married').value =
+      (maritalVal === 'divorced' || maritalVal === 'widowed') ? 'true' : String(!!p.previously_married);
     const chEl = document.getElementById('reg-children');
     if (chEl) chEl.value = p.has_children || 'none';
     const livEl = document.getElementById('reg-living');
@@ -258,11 +297,15 @@ function openEditProfileForm(isEdit) {
     document.getElementById('reg-weight').value = p.weight_kg || '';
     document.getElementById('reg-interests').value = (p.interests || []).join(', ');
     document.getElementById('reg-bio').value = p.bio || '';
+    const lookEl = document.getElementById('reg-looking-for');
+    if (lookEl) lookEl.value = p.looking_for || '';
     APP_STATE.selectedGoals = ['marriage'];
     APP_STATE.uploadedPhotos = [...(p.photos || [])];
     APP_STATE.uploadedVideo = p.video_url || '';
   } else {
     document.getElementById('reg-first-name').value = APP_STATE.tgUser?.first_name || '';
+    document.getElementById('reg-marital').value = 'single';
+    onMaritalStatusChange();
     onRegRegionChange();
     const chEl = document.getElementById('reg-children');
     if (chEl) chEl.value = 'none';
@@ -270,6 +313,8 @@ function openEditProfileForm(isEdit) {
     if (livEl) livEl.value = '';
     const famEl = document.getElementById('reg-family-intro');
     if (famEl) famEl.checked = false;
+    const lookEl = document.getElementById('reg-looking-for');
+    if (lookEl) lookEl.value = '';
     APP_STATE.selectedGoals = ['marriage'];
     APP_STATE.uploadedPhotos = [];
     APP_STATE.uploadedVideo = '';
@@ -352,8 +397,8 @@ async function handleProfileVideoUpload(input) {
   videoEl.preload = 'metadata';
   videoEl.onloadedmetadata = async () => {
     URL.revokeObjectURL(videoEl.src);
-    if (videoEl.duration > 31) {
-      alert(isRu ? 'Видео не должно превышать 30 секунд!' : 'Video 30 soniyadan oshmasligi kerak!');
+    if (videoEl.duration > 21) {
+      alert(isRu ? 'Видео не должно превышать 20 секунд!' : 'Video 20 soniyadan oshmasligi kerak!');
       statusEl.textContent = '';
       input.value = '';
       return;
@@ -361,7 +406,7 @@ async function handleProfileVideoUpload(input) {
     try {
       statusEl.textContent = isRu ? 'Загрузка...' : 'Yuklanmoqda...';
       APP_STATE.uploadedVideo = await uploadMediaFile(file, 'videos');
-      statusEl.textContent = isRu ? '✅ Видео 30с готово!' : '✅ 30s video tayyor!';
+      statusEl.textContent = isRu ? '✅ Видео 20с готово!' : '✅ 20s video tayyor!';
     } catch (e) {
       alert((isRu ? 'Ошибка загрузки видео: ' : 'Video yuklashda xato: ') + e.message);
       statusEl.textContent = '';
@@ -399,6 +444,11 @@ async function saveProfileForm() {
 
   const interestsRaw = document.getElementById('reg-interests').value;
   const interests = interestsRaw.split(',').map(s => s.trim()).filter(Boolean);
+  const maritalStatus = document.getElementById('reg-marital').value;
+  const prevMarried =
+    maritalStatus === 'divorced' || maritalStatus === 'widowed'
+      ? true
+      : document.getElementById('reg-prev-married').value === 'true';
 
   const payload = {
     telegram_id: APP_STATE.tgUser.id,
@@ -408,8 +458,8 @@ async function saveProfileForm() {
     last_name: document.getElementById('reg-last-name').value.trim(),
     age,
     gender: document.getElementById('reg-gender').value,
-    marital_status: document.getElementById('reg-marital').value,
-    previously_married: document.getElementById('reg-prev-married').value === 'true',
+    marital_status: maritalStatus,
+    previously_married: prevMarried,
     has_children: document.getElementById('reg-children')?.value || 'none',
     living_situation: document.getElementById('reg-living')?.value || '',
     family_intro: !!document.getElementById('reg-family-intro')?.checked,
@@ -424,6 +474,7 @@ async function saveProfileForm() {
     goals: ['marriage'],
     interests,
     bio: document.getElementById('reg-bio').value.trim(),
+    looking_for: document.getElementById('reg-looking-for')?.value.trim() || '',
     is_private: false,
     photos: APP_STATE.uploadedPhotos,
     video_url: APP_STATE.uploadedVideo || null,
@@ -443,7 +494,7 @@ async function saveProfileForm() {
     .single();
 
   btn.disabled = false;
-  btn.textContent = isRu ? 'Сохранить и продолжить' : 'Saqlash va davom etish';
+  btn.textContent = t('btnSaveProfile');
 
   if (error) {
     alert((isRu ? 'Ошибка сохранения: ' : 'Saqlashda xato: ') + error.message);
@@ -461,17 +512,31 @@ function initDiscoverFilters() {
   const regSel = document.getElementById('filter-region');
   const citySel = document.getElementById('filter-city');
   const genSel = document.getElementById('filter-gender');
-  const locInput = document.getElementById('filter-current-loc');
+  if (!regSel || !citySel || !genSel) return;
+
+  const prevReg = regSel.value;
+  const prevCity = citySel.value;
+  const prevGen = genSel.value;
 
   regSel.innerHTML = `<option value="">${t('allRegions')}</option>` +
-    Object.keys(UZ_REGIONS).map(r => `<option value="${r}">${r}</option>`).join('');
-  citySel.innerHTML = `<option value="">${t('allCities')}</option>`;
+    Object.keys(UZ_REGIONS).map(r => {
+      const label = typeof getRegionLabel === 'function' ? getRegionLabel(r) : r;
+      return `<option value="${r}">${label}</option>`;
+    }).join('');
+  if (prevReg && UZ_REGIONS[prevReg]) regSel.value = prevReg;
+
+  const cities = UZ_REGIONS[regSel.value] || [];
+  citySel.innerHTML = `<option value="">${t('allCities')}</option>` +
+    cities.map(c => `<option value="${c}">${c}</option>`).join('');
+  if (prevCity && cities.includes(prevCity)) citySel.value = prevCity;
+
   genSel.innerHTML = `
     <option value="">${t('allGenders')}</option>
     <option value="female">${t('female')}</option>
     <option value="male">${t('male')}</option>
   `;
-  if (locInput) locInput.placeholder = t('currentLocPlaceholder');
+  if (prevGen) genSel.value = prevGen;
+
   syncQuickFilterButtons();
 }
 
@@ -496,12 +561,12 @@ function syncQuickFilterButtons() {
   const verOn = !!APP_STATE.quickFilters?.is_verified;
 
   if (famBtn) {
-    famBtn.className = `py-1.5 px-1.5 rounded-xl border text-[10px] font-bold leading-tight transition ${
+    famBtn.className = `py-1.5 px-2 rounded-xl border text-[11px] font-bold leading-tight transition ${
       famOn ? 'bg-teal-600 text-white border-teal-600' : 'border-[#dbece4] bg-[#effaf5] text-slate-700'
     }`;
   }
   if (verBtn) {
-    verBtn.className = `py-1.5 px-1.5 rounded-xl border text-[10px] font-bold leading-tight transition ${
+    verBtn.className = `py-1.5 px-2 rounded-xl border text-[11px] font-bold leading-tight transition ${
       verOn ? 'bg-sky-600 text-white border-sky-600' : 'border-[#dbece4] bg-[#effaf5] text-slate-700'
     }`;
   }
@@ -537,6 +602,14 @@ async function refreshDailyCounts() {
   }
 }
 
+function getRegionSearchTokens(regionKey) {
+  if (!regionKey) return [];
+  const shortUz = regionKey.replace(/\s*(shahri|viloyati|tumani)\s*$/i, '').trim();
+  const ruFull = (typeof UZ_REGIONS_RU !== 'undefined' && UZ_REGIONS_RU[regionKey]) || '';
+  const shortRu = ruFull.replace(/^(г\.\s*)/i, '').replace(/\s*обл\.$/i, '').trim();
+  return Array.from(new Set([regionKey, shortUz, shortRu].filter(Boolean)));
+}
+
 async function applyDiscoverFilters() {
   const container = document.getElementById('discover-card-container');
   container.innerHTML = `<div class="bg-white rounded-3xl p-8 text-center text-slate-400 border border-[#dbece4]">${t('loading')}</div>`;
@@ -554,20 +627,26 @@ async function applyDiscoverFilters() {
     .eq('is_blocked', false)
     .order('is_premium', { ascending: false })
     .order('last_seen_at', { ascending: false })
-    .limit(80);
+    .limit(100);
 
   const reg = document.getElementById('filter-region')?.value || '';
   const city = document.getElementById('filter-city')?.value || '';
-  const curLoc = (document.getElementById('filter-current-loc')?.value || '').trim();
   const gender = document.getElementById('filter-gender')?.value || '';
   const childrenF = document.getElementById('filter-children')?.value || '';
   const livingF = document.getElementById('filter-living')?.value || '';
   const minAge = parseInt(document.getElementById('filter-age-min')?.value, 10) || 18;
   const maxAge = parseInt(document.getElementById('filter-age-max')?.value, 10) || 99;
 
-  if (reg) query = query.eq('birth_region', reg);
-  if (city) query = query.eq('birth_city', city);
-  if (curLoc) query = query.ilike('current_location', `%${curLoc}%`);
+  if (city) {
+    const shortCity = city.replace(/\s*(shahri|tumani)\s*$/i, '').trim().replace(/[,()]/g, '');
+    query = query.or(`birth_city.eq.${city},current_location.ilike.%${shortCity}%`);
+  } else if (reg) {
+    const tokens = getRegionSearchTokens(reg).map(x => x.replace(/[,()]/g, ''));
+    const orParts = [`birth_region.eq.${reg}`];
+    tokens.forEach(tok => orParts.push(`current_location.ilike.%${tok}%`));
+    query = query.or(orParts.join(','));
+  }
+
   if (gender) query = query.eq('gender', gender);
   if (childrenF) query = query.eq('has_children', childrenF);
   if (livingF) query = query.eq('living_situation', livingF);
@@ -638,7 +717,7 @@ function renderDiscoverCard() {
         </div>
 
         <div class="text-xs text-slate-600 space-y-0.5">
-          <div>📍 ${user.birth_region || '-'} · ${user.birth_city || '-'}</div>
+          <div>📍 ${typeof getRegionLabel === 'function' ? getRegionLabel(user.birth_region || '-') : (user.birth_region || '-')} · ${user.birth_city || '-'}</div>
           ${user.current_location ? `<div>🏙️ ${user.current_location}</div>` : ''}
         </div>
 
@@ -650,6 +729,7 @@ function renderDiscoverCard() {
 
         ${user.interests?.length ? `<div class="text-xs text-slate-600">✨ ${user.interests.join(', ')}</div>` : ''}
         ${user.bio ? `<p class="text-xs text-slate-700 leading-relaxed line-clamp-2">${user.bio}</p>` : ''}
+        ${user.looking_for ? `<p class="text-xs text-teal-800 bg-teal-50/70 border border-teal-100 rounded-xl px-2.5 py-1.5 leading-relaxed line-clamp-2"><b>🔎 ${t('lookingForTitle')}:</b> ${user.looking_for}</p>` : ''}
 
         <button onclick="openUserProfileModal('${user.id}', 'discover')" class="w-full py-2.5 rounded-2xl bg-[#effaf5] border border-teal-200 text-teal-800 font-extrabold text-xs active:scale-95 transition">
           👤 ${t('viewProfile')}
