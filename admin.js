@@ -213,72 +213,100 @@ async function ensureUsersInMap(ids) {
 // ==========================================
 
 function injectBaxtDesignStyles() {
-  if (document.getElementById('baxt-design-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'baxt-design-styles';
+  let style = document.getElementById('baxt-design-styles');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'baxt-design-styles';
+    document.head.appendChild(style);
+  }
   style.textContent = `
     .baxt-brand-wrap {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
-    .baxt-ring-badge {
-      width: 40px;
-      height: 40px;
-      border-radius: 14px;
-      background: linear-gradient(135deg, #0d9488 0%, #059669 55%, #f59e0b 100%);
-      display: flex;
+    .baxt-ring-clean {
+      position: relative;
+      display: inline-flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 4px 14px rgba(13, 148, 136, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+      width: 34px;
+      height: 34px;
+      background: transparent;
       flex-shrink: 0;
-      position: relative;
-    }
-    .baxt-ring-badge::after {
-      content: '';
-      position: absolute;
-      inset: 2px;
-      border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.35);
-      pointer-events: none;
     }
     .baxt-ring-emoji {
-      font-size: 21px;
+      font-size: 27px;
       line-height: 1;
-      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.18));
+      filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.12));
+    }
+    .baxt-mini-heart {
+      position: absolute;
+      top: -2px;
+      right: -3px;
+      width: 14px;
+      height: 14px;
+      color: #f43f5e;
+      filter: drop-shadow(0 1px 2px rgba(244, 63, 94, 0.35));
     }
     .baxt-wordmark {
-      font-family: Georgia, "Times New Roman", serif;
-      font-size: 1.4rem;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 1.45rem;
       font-weight: 800;
-      line-height: 1;
-      letter-spacing: 0.02em;
-      background: linear-gradient(135deg, #0f766e 0%, #0d9488 50%, #d97706 100%);
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+      background: linear-gradient(120deg, #0d9488 0%, #0ea5a4 55%, #f43f5e 100%);
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
     }
     .baxt-tagline {
-      font-size: 0.62rem;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      color: #0f766e;
-      opacity: 0.72;
-      margin-top: 2px;
-      text-transform: uppercase;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      color: #64748b;
+      margin-top: 1px;
+      line-height: 1;
     }
     .baxt-nav-icon {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 24px;
-      height: 24px;
+      width: 34px;
+      height: 28px;
+      border-radius: 12px;
       line-height: 1;
+      transition: transform 0.18s ease, background-color 0.18s ease;
     }
     .baxt-nav-icon svg {
-      width: 22px;
-      height: 22px;
-      stroke-width: 1.9;
+      width: 21px;
+      height: 21px;
+      stroke-width: 2;
+    }
+    .baxt-nav-icon[data-icon-key="discover"] {
+      color: #0d9488;
+      background: rgba(13, 148, 136, 0.11);
+    }
+    .baxt-nav-icon[data-icon-key="likes"] {
+      color: #f43f5e;
+      background: rgba(244, 63, 94, 0.11);
+    }
+    .baxt-nav-icon[data-icon-key="chat"] {
+      color: #0ea5e9;
+      background: rgba(14, 165, 233, 0.11);
+    }
+    .baxt-nav-icon[data-icon-key="profile"] {
+      color: #8b5cf6;
+      background: rgba(139, 92, 246, 0.11);
+    }
+    .baxt-nav-icon[data-icon-key="premium"] {
+      color: #f59e0b;
+      background: rgba(245, 158, 11, 0.13);
+    }
+    .baxt-nav-icon[data-icon-key="admin"] {
+      color: #059669;
+      background: rgba(5, 150, 105, 0.12);
     }
     button.baxt-nav-btn {
       display: flex;
@@ -287,27 +315,44 @@ function injectBaxtDesignStyles() {
       justify-content: center;
       gap: 2px;
     }
+    button.baxt-nav-btn:active .baxt-nav-icon {
+      transform: scale(0.92);
+    }
   `;
-  document.head.appendChild(style);
 }
 
 const BAXT_NAV_SVGS = {
-  discover: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.35-9.5-8.5C.9 8.8 2.4 5.5 6 5.2c1.9-.15 3.6.8 4.6 2.3L12 9.4l1.4-1.9c1-1.5 2.7-2.45 4.6-2.3 3.6.3 5.1 3.6 3.5 6.3C19 15.65 12 20 12 20z"/><path d="M12 5.2V3"/><path d="M16.5 4.2l1.2-1.4"/><path d="M7.5 4.2L6.3 2.8"/></svg>`,
-  likes: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2.5 7l9.5 6.2L21.5 7"/><path d="M12 10.6c-.8-1.1-2.5-1.1-2.5.4 0 1.2 2.5 2.7 2.5 2.7s2.5-1.5 2.5-2.7c0-1.5-1.7-1.5-2.5-.4z" fill="currentColor" stroke="none"/></svg>`,
-  chat: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/><circle cx="9.2" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="15.8" cy="12" r="1" fill="currentColor" stroke="none"/></svg>`,
-  profile: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>`,
-  premium: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l2.2-10 4.6 4.2L12 5l2.2 6.2L18.8 7 21 17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M6 15.5h12"/></svg>`,
-  admin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>`
+  discover: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.35-9.5-8.5C.9 8.8 2.4 5.5 6 5.2c1.9-.15 3.6.8 4.6 2.3L12 9.4l1.4-1.9c1-1.5 2.7-2.45 4.6-2.3 3.6.3 5.1 3.6 3.5 6.3C19 15.65 12 20 12 20z" fill="currentColor" fill-opacity="0.16"/><path d="M12 5V2.8"/><path d="M16.5 4.3l1.3-1.5"/><path d="M7.5 4.3L6.2 2.8"/></svg>`,
+  likes: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3.5" fill="currentColor" fill-opacity="0.12"/><path d="M2.5 7.2L12 13.4l9.5-6.2"/><path d="M12 10.6c-.8-1.1-2.5-1.1-2.5.4 0 1.2 2.5 2.7 2.5 2.7s2.5-1.5 2.5-2.7c0-1.5-1.7-1.5-2.5-.4z" fill="currentColor" stroke="none"/></svg>`,
+  chat: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" fill="currentColor" fill-opacity="0.13"/><circle cx="9.2" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="12.5" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="15.8" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg>`,
+  profile: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4" fill="currentColor" fill-opacity="0.16"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0" fill="currentColor" fill-opacity="0.1"/></svg>`,
+  premium: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l2.2-10 4.6 4.2L12 5l2.2 6.2L18.8 7 21 17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="currentColor" fill-opacity="0.18"/><path d="M6 15.5h12"/></svg>`,
+  admin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="currentColor" fill-opacity="0.16"/><path d="M9 12l2 2 4-4"/></svg>`
 };
 
 function upgradeBaxtHeader() {
   injectBaxtDesignStyles();
   const isRu = typeof APP_STATE !== 'undefined' && APP_STATE.lang === 'ru';
-  const taglineText = isRu ? 'Семья · Доверие · Счастье' : 'Oila · Ishonch · Baxt';
+  const taglineText = isRu ? 'Семья и доверие' : 'Oila va ishonch';
 
   const existingTag = document.getElementById('baxt-header-tagline');
   if (existingTag) {
     existingTag.textContent = taglineText;
+    const styledParent = existingTag.closest('.baxt-brand-wrap');
+    if (styledParent && !styledParent.querySelector('.baxt-ring-clean')) {
+      styledParent.innerHTML = `
+        <span class="baxt-ring-clean" aria-hidden="true">
+          <span class="baxt-ring-emoji">💍</span>
+          <svg class="baxt-mini-heart" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+          </svg>
+        </span>
+        <span style="display:flex;flex-direction:column;">
+          <span class="baxt-wordmark">Baxt</span>
+          <span id="baxt-header-tagline" class="baxt-tagline">${taglineText}</span>
+        </span>
+      `;
+    }
     return;
   }
 
@@ -325,8 +370,11 @@ function upgradeBaxtHeader() {
   brandEl.dataset.baxtStyled = '1';
   brandEl.className = 'baxt-brand-wrap';
   brandEl.innerHTML = `
-    <span class="baxt-ring-badge" aria-hidden="true">
+    <span class="baxt-ring-clean" aria-hidden="true">
       <span class="baxt-ring-emoji">💍</span>
+      <svg class="baxt-mini-heart" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+      </svg>
     </span>
     <span style="display:flex;flex-direction:column;">
       <span class="baxt-wordmark">Baxt</span>
@@ -478,7 +526,7 @@ window.renderProfileTab = function () {
 
       <div class="p-3 rounded-2xl bg-[#effaf5] border border-[#dbece4] space-y-2 text-xs">
         <div class="font-bold text-slate-700">
-          ${isRu ? 'Kunlik бесплатный лимит предложений:' : "Kunlik bepul taklif jo'natish limiti:"}
+          ${isRu ? 'Дневной лимит бесплатных предложений:' : "Kunlik bepul taklif jo'natish limiti:"}
         </div>
         <div class="flex flex-wrap items-center gap-2 font-extrabold">
           <span class="px-2.5 py-1 rounded-lg bg-white border border-[#dbece4] text-teal-800">
