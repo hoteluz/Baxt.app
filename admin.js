@@ -349,15 +349,25 @@ function injectBaxtDesignStyles() {
     .baxt-brand-wrap {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
     }
     .oila-logo-img {
-      width: 40px;
-      height: 38px;
+      width: 48px;
+      height: 45px;
       object-fit: contain;
       display: block;
       flex-shrink: 0;
       filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.08));
+    }
+    .oila-ring-between {
+      font-size: 1.25rem;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin: 0 -1px;
+      filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.1));
     }
     .baxt-wordmark {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -443,6 +453,7 @@ const BAXT_NAV_SVGS = {
 function getOilaBrandInnerHtml(taglineText) {
   return `
     <img src="${OILA_LOGO_DATA_URI}" alt="Oila" class="oila-logo-img" />
+    <span class="oila-ring-between" aria-hidden="true">💍</span>
     <span style="display:flex;flex-direction:column;">
       <span class="baxt-wordmark">Oila</span>
       <span id="baxt-header-tagline" class="baxt-tagline">${taglineText}</span>
@@ -459,7 +470,7 @@ function upgradeBaxtHeader() {
   if (existingTag) {
     existingTag.textContent = taglineText;
     const styledParent = existingTag.closest('.baxt-brand-wrap');
-    if (styledParent && !styledParent.querySelector('.oila-logo-img')) {
+    if (styledParent && (!styledParent.querySelector('.oila-logo-img') || !styledParent.querySelector('.oila-ring-between'))) {
       styledParent.innerHTML = getOilaBrandInnerHtml(taglineText);
     }
     return;
