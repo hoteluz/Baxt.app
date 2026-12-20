@@ -32,6 +32,23 @@ function injectModernStyles() {
   document.head.appendChild(style);
 }
 
+function showAppToast(msg, isError) {
+  if (typeof window.showToast === 'function' && !isError) {
+    window.showToast(msg);
+    return;
+  }
+  const old = document.getElementById('oila-app-toast');
+  if (old) old.remove();
+  const el = document.createElement('div');
+  el.id = 'oila-app-toast';
+  el.className = `fixed top-5 left-1/2 -translate-x-1/2 z-[99999] px-5 py-3 rounded-2xl text-sm font-extrabold text-white shadow-xl text-center max-w-[90vw] ${
+    isError ? 'bg-rose-600' : 'bg-teal-700'
+  }`;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
 async function initApp() {
   injectModernStyles();
   const tg = window.Telegram?.WebApp;
@@ -417,6 +434,7 @@ async function handleProfileVideoUpload(input) {
 
 async function saveProfileForm() {
   const isRu = APP_STATE.lang === 'ru';
+  const wasEditing = !!APP_STATE.isEditingProfile;
   const firstName = document.getElementById('reg-first-name').value.trim();
   const age = parseInt(document.getElementById('reg-age').value, 10);
   const currentLoc = document.getElementById('reg-current-loc').value.trim();
@@ -432,7 +450,7 @@ async function saveProfileForm() {
 
   const nowMonth = new Date().toISOString().slice(0, 7);
   let editCount = APP_STATE.profile?.edit_count_month || 0;
-  if (APP_STATE.isEditingProfile && APP_STATE.profile) {
+  if (wasEditing && APP_STATE.profile) {
     if (APP_STATE.profile.edit_month !== nowMonth) editCount = 0;
     const maxEdits = APP_STATE.settings.premium_monthly_edits || 5;
     if (isUserPremium(APP_STATE.profile) && editCount >= maxEdits) {
@@ -505,6 +523,12 @@ async function saveProfileForm() {
   await refreshDailyCounts();
   if (typeof subscribeRealtime === 'function') subscribeRealtime();
   switchTab('discover');
+
+  if (wasEditing) {
+    showAppToast(isRu ? '✅ Ваша анкета успешно сохранена!' : '✅ Anketangiz muvaffaqiyatli saqlandi!');
+  } else {
+    showAppToast(isRu ? '✅ Вы успешно зарегистрировались!' : "✅ Ro'yxatdan muvaffaqiyatli o'tdingiz!");
+  }
 }
 
 // --- DISCOVER (TANISHUV) VA SVAYP ---
@@ -593,13 +617,12 @@ async function refreshDailyCounts() {
 
   const pill = document.getElementById('swipe-limit-pill');
   if (!pill) return;
-  if (isUserPremium(APP_STATE.profile)) {
-    pill.textContent = '∞ Premium';
-  } else {
-    const maxS = Number(APP_STATE.settings.free_daily_swipes ?? 3);
-    const rem = Math.max(0, maxS - APP_STATE.todaySwipes);
-    pill.textContent = `${rem}/${maxS}`;
-  }
+  const prem = isUserPremium(APP_STATE.profile);
+  const maxS = prem
+    ? Number(APP_STATE.settings.premium_daily_swipes ?? 30)
+    : Number(APP_STATE.settings.free_daily_swipes ?? 3);
+  const rem = Math.max(0, maxS - APP_STATE.todaySwipes);
+  pill.textContent = prem ? `👑 ${rem}/${maxS}` : `${rem}/${maxS}`;
 }
 
 function getRegionSearchTokens(regionKey) {
@@ -784,11 +807,19 @@ async function handleSwipe(action) {
   const user = APP_STATE.discoverList[APP_STATE.discoverIndex];
   if (!user) return;
   const prem = isUserPremium(APP_STATE.profile);
-  const maxDaily = Number(APP_STATE.settings.free_daily_swipes ?? 3);
+  const maxDaily = prem
+    ? Number(APP_STATE.settings.premium_daily_swipes ?? 30)
+    : Number(APP_STATE.settings.free_daily_swipes ?? 3);
 
-  if (!prem && APP_STATE.todaySwipes >= maxDaily) {
-    alert(t('limitReached'));
-    switchTab('premium');
+  if (APP_STATE.todaySwipes >= maxDaily) {
+    alert(
+      prem
+        ? (isRu
+            ? `Дневной лимит Premium (${maxDaily} предложений) исчерпан. Попробуйте завтра.`
+            : `Kunlik Premium limit (${maxDaily} ta taklif) tugadi. Ertaga davom eting.`)
+        : t('limitReached')
+    );
+    if (!prem) switchTab('premium');
     return;
   }
   const maxSuper = prem ? (APP_STATE.settings.premium_daily_superlikes || 3) : (APP_STATE.settings.free_daily_superlikes || 1);
