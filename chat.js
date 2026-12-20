@@ -16,7 +16,49 @@ let badgeSyncTimer = null;
 let lastChatBadgeCount = -1;
 let lastNotifBadgeCount = -1;
 let lastOnlineStripSync = 0;
+let activeChatFirstUnreadId = null;
+let activeChatUnreadCount = 0;
 const EDITED_MSG_MARK = '\u200B';
+
+const UZ_MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+const RU_MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
+function getDateKey(dateVal) {
+  const d = new Date(dateVal);
+  if (isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function formatChatDayLabel(dateVal) {
+  const isRu = APP_STATE.lang === 'ru';
+  const d = new Date(dateVal);
+  if (isNaN(d.getTime())) return '';
+
+  const now = new Date();
+  const todayKey = getDateKey(now);
+  const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const yestKey = getDateKey(yest);
+  const targetKey = getDateKey(d);
+
+  if (targetKey === todayKey) return isRu ? 'Сегодня' : 'Bugun';
+  if (targetKey === yestKey) return isRu ? 'Вчера' : 'Kecha';
+
+  const day = d.getDate();
+  const month = isRu ? RU_MONTHS[d.getMonth()] : UZ_MONTHS[d.getMonth()];
+  if (d.getFullYear() === now.getFullYear()) {
+    return isRu ? `${day} ${month}` : `${day}-${month}`;
+  }
+  return isRu ? `${day} ${month} ${d.getFullYear()}` : `${day}-${month} ${d.getFullYear()}`;
+}
+
+function formatLastSeenDateTime(lastSeenAt) {
+  const isRu = APP_STATE.lang === 'ru';
+  const d = new Date(lastSeenAt);
+  if (isNaN(d.getTime())) return isRu ? 'Был(а) недавно' : 'Yaqinda faol edi';
+  const dayLabel = formatChatDayLabel(d);
+  const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return `${dayLabel}, ${timeStr}`;
+}
 
 function unlockNotifAudio() {
   try {
@@ -93,7 +135,7 @@ function formatPartnerOnlineStatus(lastSeenAt) {
   const isRu = APP_STATE.lang === 'ru';
   if (!lastSeenAt) return isRu ? 'Был(а) недавно' : 'Yaqinda faol edi';
   if (isPartnerOnline(lastSeenAt)) return isRu ? '● В сети' : '● Onlayn';
-  return formatTimeAgo(lastSeenAt);
+  return formatLastSeenDateTime(lastSeenAt);
 }
 
 function updatePartnerStatusUi(lastSeenAt) {
@@ -180,9 +222,19 @@ function scrollChatToBottom() {
   }
 }
 
+function scrollToUnreadDivider() {
+  const divider = document.getElementById('chat-unread-divider');
+  if (divider) {
+    divider.scrollIntoView({ behavior: 'auto', block: 'center' });
+    return true;
+  }
+  return false;
+}
+
 function onChatMediaLoad() {
   const box = document.getElementById('chat-messages');
   if (!box) return;
+  if (activeChatFirstUnreadId && scrollToUnreadDivider()) return;
   const nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 260;
   if (Date.now() < chatPinBottomUntil || nearBottom) {
     scrollChatToBottom();
@@ -195,6 +247,7 @@ function observeChatInnerResize() {
   if (chatResizeObserver) chatResizeObserver.disconnect();
   chatResizeObserver = new ResizeObserver(() => {
     if (Date.now() < chatPinBottomUntil) {
+      if (activeChatFirstUnreadId && scrollToUnreadDivider()) return;
       scrollChatToBottom();
     }
   });
@@ -285,7 +338,9 @@ function syncChatViewportHeight() {
   const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
   roomEl.style.height = `${h}px`;
   window.scrollTo(0, 0);
-  scrollChatToBottom();
+  if (!activeChatFirstUnreadId) {
+    scrollChatToBottom();
+  }
 }
 
 function setFullscreenChatLayout(isRoomOpen) {
@@ -573,6 +628,8 @@ function bindChatTypingInput() {
     });
   });
   inp.addEventListener('focus', () => {
+    activeChatFirstUnreadId = null;
+    activeChatUnreadCount = 0;
     chatPinBottomUntil = Date.now() + 900;
     setTimeout(syncChatViewportHeight, 120);
     setTimeout(syncChatViewportHeight, 320);
@@ -631,6 +688,8 @@ function stopChatLiveSync() {
 
 async function openChatWithUser(user) {
   APP_STATE.activeChatPartner = user;
+  activeChatFirstUnreadId = null;
+  activeChatUnreadCount = 0;
   chatPinBottomUntil = Date.now() + 3000;
   if (APP_STATE.activeTab !== 'chat') switchTab('chat');
   else renderChatTab();
@@ -641,6 +700,20 @@ async function openChatWithUser(user) {
   document.getElementById('chat-partner-avatar').src = user.photos?.[0] || '';
   document.getElementById('chat-partner-name').textContent = `${user.first_name}, ${user.age}`;
   updatePartnerStatusUi(user.last_seen_at);
+
+  const { data: unreadRows } = await sb
+    .from('messages')
+    .select('id, created_at')
+    .eq('sender_id', user.id)
+    .eq('receiver_id', APP_STATE.profile.id)
+    .eq('is_read', false)
+    .eq('deleted_by_receiver', false)
+    .order('created_at', { ascending: true });
+
+  if (unreadRows && unreadRows.length > 0) {
+    activeChatFirstUnreadId = unreadRows[0].id;
+    activeChatUnreadCount = unreadRows.length;
+  }
 
   await sb.from('messages')
     .update({ is_read: true })
@@ -656,6 +729,8 @@ async function openChatWithUser(user) {
 function closeChatRoom() {
   stopChatLiveSync();
   cancelVoiceRecord();
+  activeChatFirstUnreadId = null;
+  activeChatUnreadCount = 0;
   APP_STATE.activeChatPartner = null;
   closeChatActionModal();
   const picker = document.getElementById('chat-emoji-picker');
@@ -669,6 +744,34 @@ function openChatPartnerProfile() {
     setFullscreenChatLayout(false);
     openUserProfileModal(APP_STATE.activeChatPartner.id, 'chat');
   }
+}
+
+function buildChatDatePillHtml(dateVal) {
+  const label = formatChatDayLabel(dateVal);
+  if (!label) return '';
+  return `
+    <div data-day-key="${getDateKey(dateVal)}" class="flex justify-center my-2">
+      <span class="px-3 py-1 rounded-full bg-white/90 border border-[#dbece4] text-[11px] font-bold text-slate-600 shadow-xs">
+        ${label}
+      </span>
+    </div>
+  `;
+}
+
+function buildUnreadDividerHtml(count) {
+  const isRu = APP_STATE.lang === 'ru';
+  const label = isRu
+    ? `Непрочитанные сообщения (${count})`
+    : `O'qilmagan xabarlar (${count})`;
+  return `
+    <div id="chat-unread-divider" class="flex items-center gap-2 my-2.5 px-1">
+      <div class="flex-1 h-px bg-teal-400/70"></div>
+      <span class="px-3 py-1 rounded-full bg-teal-600 text-white text-[11px] font-bold shadow-xs whitespace-nowrap">
+        ${label}
+      </span>
+      <div class="flex-1 h-px bg-teal-400/70"></div>
+    </div>
+  `;
 }
 
 function buildChatBubbleHtml(m) {
@@ -749,9 +852,31 @@ function renderMessagesFromList(msgs) {
   }
 
   const wasNearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 240;
-  box.innerHTML = `<div id="chat-messages-inner" class="space-y-2.5">${msgs.map(buildChatBubbleHtml).join('')}</div>`;
+
+  let lastDayKey = '';
+  let unreadInserted = false;
+  const parts = [];
+
+  msgs.forEach(m => {
+    const dayKey = getDateKey(m.created_at);
+    if (dayKey && dayKey !== lastDayKey) {
+      parts.push(buildChatDatePillHtml(m.created_at));
+      lastDayKey = dayKey;
+    }
+    if (!unreadInserted && activeChatFirstUnreadId && String(m.id) === String(activeChatFirstUnreadId) && activeChatUnreadCount > 0) {
+      parts.push(buildUnreadDividerHtml(activeChatUnreadCount));
+      unreadInserted = true;
+    }
+    parts.push(buildChatBubbleHtml(m));
+  });
+
+  box.innerHTML = `<div id="chat-messages-inner" class="space-y-2.5">${parts.join('')}</div>`;
   observeChatInnerResize();
-  if (Date.now() < chatPinBottomUntil || wasNearBottom) {
+
+  if (unreadInserted && Date.now() < chatPinBottomUntil) {
+    scrollToUnreadDivider();
+    requestAnimationFrame(scrollToUnreadDivider);
+  } else if (Date.now() < chatPinBottomUntil || wasNearBottom) {
     scrollChatToBottom();
     requestAnimationFrame(scrollChatToBottom);
   }
@@ -775,8 +900,14 @@ async function loadChatMessages() {
   );
 
   renderMessagesFromList(msgs);
-  setTimeout(scrollChatToBottom, 150);
-  setTimeout(scrollChatToBottom, 450);
+  setTimeout(() => {
+    if (activeChatFirstUnreadId && scrollToUnreadDivider()) return;
+    scrollChatToBottom();
+  }, 150);
+  setTimeout(() => {
+    if (activeChatFirstUnreadId && scrollToUnreadDivider()) return;
+    scrollChatToBottom();
+  }, 450);
 }
 
 function appendOptimisticMessage(m) {
@@ -784,11 +915,18 @@ function appendOptimisticMessage(m) {
   chatPinBottomUntil = Date.now() + 1200;
   const inner = document.getElementById('chat-messages-inner');
   const box = document.getElementById('chat-messages');
+  const msgDayKey = getDateKey(m.created_at || new Date().toISOString());
+
   if (inner) {
+    const dayPills = inner.querySelectorAll('[data-day-key]');
+    const lastPillKey = dayPills.length ? dayPills[dayPills.length - 1].dataset.dayKey : '';
+    if (msgDayKey && msgDayKey !== lastPillKey) {
+      inner.insertAdjacentHTML('beforeend', buildChatDatePillHtml(m.created_at || new Date().toISOString()));
+    }
     inner.insertAdjacentHTML('beforeend', buildChatBubbleHtml(m));
     scrollChatToBottom();
   } else if (box) {
-    box.innerHTML = `<div id="chat-messages-inner" class="space-y-2.5">${buildChatBubbleHtml(m)}</div>`;
+    box.innerHTML = `<div id="chat-messages-inner" class="space-y-2.5">${buildChatDatePillHtml(m.created_at || new Date().toISOString())}${buildChatBubbleHtml(m)}</div>`;
     observeChatInnerResize();
     scrollChatToBottom();
   }
@@ -874,6 +1012,9 @@ async function sendTextMessage() {
   const text = input.value.trim().replace(/\u200B+$/g, '');
   if (!text || !APP_STATE.activeChatPartner) return;
   input.value = '';
+  activeChatFirstUnreadId = null;
+  activeChatUnreadCount = 0;
+  document.getElementById('chat-unread-divider')?.remove();
   const picker = document.getElementById('chat-emoji-picker');
   if (picker) picker.classList.add('hidden');
 
@@ -919,6 +1060,9 @@ async function sendChatMedia(input, type) {
   const isRu = APP_STATE.lang === 'ru';
   const file = input.files?.[0];
   if (!file || !APP_STATE.activeChatPartner) return;
+  activeChatFirstUnreadId = null;
+  activeChatUnreadCount = 0;
+  document.getElementById('chat-unread-divider')?.remove();
   document.getElementById('chat-media-menu').classList.add('hidden');
   const partnerId = APP_STATE.activeChatPartner.id;
 
@@ -1146,7 +1290,7 @@ function subscribeRealtime() {
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `receiver_id=eq.${myId}` }, async payload => {
       const isRu = APP_STATE.lang === 'ru';
       const msg = payload.new;
-      playNotifSound('Baxt', msg?.text || (isRu ? 'Новое сообщение' : 'Yangi xabar'));
+      playNotifSound('Oila', msg?.text || (isRu ? 'Новое сообщение' : 'Yangi xabar'));
       if (APP_STATE.activeChatPartner && String(APP_STATE.activeChatPartner.id) === String(msg?.sender_id)) {
         if (msg && !chatMsgCache[msg.id]) {
           appendOptimisticMessage(msg);
@@ -1166,7 +1310,7 @@ function subscribeRealtime() {
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'swipes', filter: `target_id=eq.${myId}` }, payload => {
       if (payload.new?.action === 'like' || payload.new?.action === 'superlike') {
         const isRu = APP_STATE.lang === 'ru';
-        playNotifSound('Baxt', isRu ? '💌 Вам отправили предложение!' : '💌 Sizga yangi taklif keldi!');
+        playNotifSound('Oila', isRu ? '💌 Вам отправили предложение!' : '💌 Sizga yangi taklif keldi!');
         refreshNotificationBadges();
       }
     })
@@ -1174,13 +1318,13 @@ function subscribeRealtime() {
       const m = payload.new;
       if (!m || (m.user1_id !== myId && m.user2_id !== myId)) return;
       const isRu = APP_STATE.lang === 'ru';
-      playNotifSound('Baxt', isRu ? '🎉 Ваше предложение приняли!' : '🎉 Taklifingiz qabul qilindi!');
+      playNotifSound('Oila', isRu ? '🎉 Ваше предложение приняли!' : '🎉 Taklifingiz qabul qilindi!');
       refreshNotificationBadges();
       if (APP_STATE.activeTab === 'chat' && !APP_STATE.activeChatPartner) renderChatTab();
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'profile_views', filter: `viewed_id=eq.${myId}` }, () => {
       const isRu = APP_STATE.lang === 'ru';
-      playNotifSound('Baxt', isRu ? '👀 Новый гость в профиле!' : '👀 Profilingizga mehmon kirdi!');
+      playNotifSound('Oila', isRu ? '👀 Новый гость в профиле!' : '👀 Profilingizga mehmon kirdi!');
       refreshNotificationBadges();
     })
     .subscribe();
@@ -1208,7 +1352,7 @@ async function refreshNotificationBadges() {
   const notifTotal = newLikesCount + (newViews || 0) + unreadAdminCount + newMatchesCount;
 
   if ((lastChatBadgeCount >= 0 && chatTotal > lastChatBadgeCount) || (lastNotifBadgeCount >= 0 && notifTotal > lastNotifBadgeCount)) {
-    playNotifSound('Baxt', APP_STATE.lang === 'ru' ? 'Новое уведомление' : 'Yangi bildirishnoma');
+    playNotifSound('Oila', APP_STATE.lang === 'ru' ? 'Новое уведомление' : 'Yangi bildirishnoma');
   }
   lastChatBadgeCount = chatTotal;
   lastNotifBadgeCount = notifTotal;
@@ -1354,10 +1498,17 @@ async function sendProposalFromProfile(userId) {
     return;
   }
   const prem = isUserPremium(APP_STATE.profile);
-  const maxDaily = Number(APP_STATE.settings.free_daily_swipes ?? 3);
-  if (!prem && APP_STATE.todaySwipes >= maxDaily) {
-    alert(t('limitReached'));
-    switchTab('premium');
+  const maxDaily = prem
+    ? Number(APP_STATE.settings.premium_daily_swipes ?? 30)
+    : Number(APP_STATE.settings.free_daily_swipes ?? 3);
+
+  if (APP_STATE.todaySwipes >= maxDaily) {
+    if (prem) {
+      alert(isRu ? `Достигнут дневной лимит Premium (${maxDaily} предложений).` : `Kunlik Premium taklif limiti (${maxDaily} ta) tugadi.`);
+    } else {
+      alert(t('limitReached'));
+      switchTab('premium');
+    }
     return;
   }
 
@@ -1477,6 +1628,7 @@ async function openUserProfileModal(userId, source) {
 
         ${u.interests?.length ? `<div class="text-xs text-slate-600">✨ ${u.interests.join(', ')}</div>` : ''}
         ${u.bio ? `<p class="text-xs text-slate-700 leading-relaxed">${u.bio}</p>` : ''}
+        ${u.looking_for ? `<div class="bg-[#effaf5] rounded-2xl p-3 text-xs border border-[#dbece4]"><div class="font-bold text-teal-800 mb-1">🔎 ${isRu ? 'Кого ищет:' : 'Kimni qidiryapti:'}</div><p class="text-slate-700 leading-relaxed">${escapeHtml(u.looking_for)}</p></div>` : ''}
 
         ${u.video_url ? `
           <div class="space-y-1.5 pt-1">
@@ -1518,5 +1670,5 @@ async function openUserProfileModal(userId, source) {
 }
 
 function escapeHtml(str) {
-  return str.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return String(str || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
