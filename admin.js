@@ -5,6 +5,7 @@
 const ADMIN_TELEGRAM_IDS = ['8495733514'];
 const ADMIN_REPLY_PREFIX = '__ADMIN_REPLY__:';
 const ADMIN_INBOX_SEEN_KEY = 'baxt_admin_inbox_seen_ts';
+const ADMIN_REPORTS_SEEN_KEY = 'baxt_admin_reports_seen_ts';
 const USER_ADMIN_REPLY_SEEN_KEY = 'baxt_user_admin_reply_seen_ts';
 const ADMIN_PAGE_SIZE = 20;
 
@@ -13,7 +14,10 @@ const OILA_LOGO_DATA_URI =
 
 let _adminSearchTimer = null;
 let _userAdminReplyTimer = null;
+let _adminAlertTimer = null;
 let _lastUserUnreadAdminCount = 0;
+let _lastAdminUnreadReportCount = -1;
+let _lastAdminUnreadInboxCount = -1;
 
 let ADMIN_CACHE = {
   users: [],
@@ -53,7 +57,7 @@ function adminToast(msg, isError, onClickFn) {
     };
   }
   document.body.appendChild(el);
-  setTimeout(() => el.remove(), onClickFn ? 4500 : 2600);
+  setTimeout(() => el.remove(), onClickFn ? 5000 : 2600);
 }
 
 function escapeAdminHtml(str) {
@@ -84,6 +88,12 @@ function getPremiumDateRange(u) {
     start: !isNaN(startTs) ? formatShortDate(startTs) : '',
     end: !isNaN(endTs) ? formatShortDate(endTs) : ''
   };
+}
+
+function getUserDisplayId(u, fallbackId) {
+  if (u && u.telegram_id) return String(u.telegram_id);
+  const raw = (u && u.id) || fallbackId || '';
+  return raw ? String(raw).slice(0, 8) : '-';
 }
 
 function getSettingKey(regex, fallback, excludeRegex) {
@@ -142,7 +152,96 @@ function markInboxAsSeen() {
     if (t > maxTs) maxTs = t;
   });
   localStorage.setItem(ADMIN_INBOX_SEEN_KEY, String(maxTs));
+  _lastAdminUnreadInboxCount = 0;
   syncAdminNavTab();
+}
+
+function getUnreadReportsCount() {
+  const seenTs = Number(localStorage.getItem(ADMIN_REPORTS_SEEN_KEY) || 0);
+  return ADMIN_CACHE.reports.filter(rep => {
+    const repTs = rep.created_at ? new Date(rep.created_at).getTime() : 0;
+    return repTs > seenTs;
+  }).length;
+}
+
+function markReportsAsSeen() {
+  let maxTs = Date.now();
+  ADMIN_CACHE.reports.forEach(rep => {
+    const t = rep.created_at ? new Date(rep.created_at).getTime() : 0;
+    if (t > maxTs) maxTs = t;
+  });
+  localStorage.setItem(ADMIN_REPORTS_SEEN_KEY, String(maxTs));
+  _lastAdminUnreadReportCount = 0;
+  syncAdminNavTab();
+}
+
+function getAdminTotalUnreadCount() {
+  return getUnreadInboxCount() + getUnreadReportsCount();
+}
+
+async function checkAdminNewAlerts() {
+  if (typeof sb === 'undefined' || !isCurrentUserAdmin()) return;
+  try {
+    const [repRes, msgRes, fbRes] = await Promise.allSettled([
+      sb.from('reports').select('id, created_at').order('created_at', { ascending: false }).limit(50),
+      sb.from('admin_messages').select('id, message, created_at').order('created_at', { ascending: false }).limit(50),
+      sb.from('feedbacks').select('id, created_at').order('created_at', { ascending: false }).limit(50)
+    ]);
+
+    const repRows = repRes.status === 'fulfilled' && Array.isArray(repRes.value.data) ? repRes.value.data : [];
+    const msgRows = msgRes.status === 'fulfilled' && Array.isArray(msgRes.value.data) ? msgRes.value.data : [];
+    const fbRows = fbRes.status === 'fulfilled' && Array.isArray(fbRes.value.data) ? fbRes.value.data : [];
+
+    const repSeenTs = Number(localStorage.getItem(ADMIN_REPORTS_SEEN_KEY) || 0);
+    const inboxSeenTs = Number(localStorage.getItem(ADMIN_INBOX_SEEN_KEY) || 0);
+
+    const unreadRep = repRows.filter(r => (r.created_at ? new Date(r.created_at).getTime() : 0) > repSeenTs).length;
+    const unreadMsg = msgRows.filter(m => {
+      const raw = String(m.message || '');
+      if (raw.startsWith(ADMIN_REPLY_PREFIX)) return false;
+      return (m.created_at ? new Date(m.created_at).getTime() : 0) > inboxSeenTs;
+    }).length;
+    const unreadFb = fbRows.filter(f => (f.created_at ? new Date(f.created_at).getTime() : 0) > inboxSeenTs).length;
+    const unreadInbox = unreadMsg + unreadFb;
+
+    const isRu = typeof APP_STATE !== 'undefined' && APP_STATE.lang === 'ru';
+
+    if (_lastAdminUnreadReportCount >= 0 && unreadRep > _lastAdminUnreadReportCount) {
+      if (typeof playNotifSound === 'function') {
+        playNotifSound('Oila Admin', isRu ? '🚨 Новая жалоба!' : '🚨 Yangi shikoyat keldi!');
+      }
+      adminToast(
+        isRu ? '🚨 Поступила новая жалоба! Нажмите, чтобы открыть' : "🚨 Yangi shikoyat keldi! Ko'rish uchun bosing",
+        true,
+        () => {
+          ADMIN_CACHE.section = 'reports';
+          window.openAdminPanel();
+        }
+      );
+      if (document.getElementById('admin-dashboard-body')) {
+        loadAdminDashboardData(false);
+      }
+    } else if (_lastAdminUnreadInboxCount >= 0 && unreadInbox > _lastAdminUnreadInboxCount) {
+      if (typeof playNotifSound === 'function') {
+        playNotifSound('Oila Admin', isRu ? '📩 Новое сообщение админу!' : '📩 Adminga yangi xabar!');
+      }
+      adminToast(
+        isRu ? '📩 Новое сообщение! Нажмите, чтобы открыть' : "📩 Adminga yangi xabar keldi! Ko'rish uchun bosing",
+        false,
+        () => {
+          ADMIN_CACHE.section = 'inbox';
+          window.openAdminPanel();
+        }
+      );
+      if (document.getElementById('admin-dashboard-body')) {
+        loadAdminDashboardData(false);
+      }
+    }
+
+    _lastAdminUnreadReportCount = unreadRep;
+    _lastAdminUnreadInboxCount = unreadInbox;
+    syncAdminNavTab(unreadInbox + unreadRep);
+  } catch (e) {}
 }
 
 function getCurrentUserLookupIds() {
@@ -421,7 +520,6 @@ function upgradeBaxtBottomNav() {
   });
 }
 
-// Tanishuv bo'limi tepasidagi "Oila qurish uchun jiddiy anketalar / 3/3" va eski limit qatorini yashirish
 function hideTanishuvTopLimitBar() {
   const divs = document.querySelectorAll('div');
   for (let i = 0; i < divs.length; i++) {
@@ -949,7 +1047,7 @@ function getAdminNavButton() {
   return null;
 }
 
-function syncAdminNavTab() {
+function syncAdminNavTab(overrideCount) {
   if (!isCurrentUserAdmin()) return;
   const btn = getAdminNavButton();
   if (!btn) return;
@@ -957,26 +1055,26 @@ function syncAdminNavTab() {
   injectBaxtDesignStyles();
   const isRu = typeof APP_STATE !== 'undefined' && APP_STATE.lang === 'ru';
   const labelText = isRu ? 'Админ' : 'Admin';
-  const unreadInbox = getUnreadInboxCount();
+  const unreadTotal = typeof overrideCount === 'number' ? overrideCount : getAdminTotalUnreadCount();
 
   if (
     btn.dataset.adminLabel === labelText &&
     btn.textContent.includes(labelText) &&
-    btn.dataset.adminUnread === String(unreadInbox) &&
+    btn.dataset.adminUnread === String(unreadTotal) &&
     btn.querySelector('.baxt-nav-icon[data-icon-key="admin"]')
   ) {
     return;
   }
 
   btn.dataset.adminLabel = labelText;
-  btn.dataset.adminUnread = String(unreadInbox);
+  btn.dataset.adminUnread = String(unreadTotal);
   btn.classList.add('relative', 'baxt-nav-btn');
   btn.innerHTML = `
     <span class="baxt-nav-icon" data-icon-key="admin">${BAXT_NAV_SVGS.admin}</span>
     <span class="text-[10px] font-bold mt-0.5">${labelText}</span>
     ${
-      unreadInbox > 0
-        ? `<span class="absolute -top-0.5 right-1 min-w-[20px] h-[20px] px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-extrabold flex items-center justify-center shadow-md border-2 border-white">${unreadInbox}</span>`
+      unreadTotal > 0
+        ? `<span class="absolute -top-0.5 right-1 min-w-[20px] h-[20px] px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-extrabold flex items-center justify-center shadow-md border-2 border-white">${unreadTotal}</span>`
         : ''
     }
   `;
@@ -1152,9 +1250,15 @@ window.loadAdminDashboardData = async function (forceToast) {
 
     if (ADMIN_CACHE.section === 'inbox') {
       markInboxAsSeen();
+    } else if (ADMIN_CACHE.section === 'reports') {
+      markReportsAsSeen();
     } else {
       syncAdminNavTab();
     }
+
+    _lastAdminUnreadInboxCount = getUnreadInboxCount();
+    _lastAdminUnreadReportCount = getUnreadReportsCount();
+
     if (body) renderAdminDashboardBody();
     if (forceToast) {
       adminToast(isRu ? 'Данные обновлены ✓' : "Ma'lumotlar yangilandi ✓");
@@ -1229,6 +1333,7 @@ function renderAdminDashboardBody() {
   const onlineCount = ADMIN_CACHE.counts.online;
   const premCount = ADMIN_CACHE.counts.premium;
   const unreadInbox = getUnreadInboxCount();
+  const unreadReports = getUnreadReportsCount();
   const payTotals = getPaymentTotals();
 
   const s = (typeof APP_STATE !== 'undefined' && APP_STATE.settings) || {};
@@ -1332,8 +1437,9 @@ function renderAdminDashboardBody() {
         📩 ${isRu ? 'Письма' : 'Xabar'}
         ${unreadInbox > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold">${unreadInbox}</span>` : ''}
       </button>
-      <button onclick="setAdminSection('reports')" class="py-2 px-1 rounded-xl text-[11px] font-extrabold ${ADMIN_CACHE.section === 'reports' ? 'bg-teal-600 text-white' : 'text-slate-600'}">
+      <button onclick="setAdminSection('reports')" class="py-2 px-1 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 ${ADMIN_CACHE.section === 'reports' ? 'bg-teal-600 text-white' : 'text-slate-600'}">
         🚨 ${isRu ? 'Жалобы' : 'Shikoyat'} (${ADMIN_CACHE.reports.length})
+        ${unreadReports > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold">${unreadReports}</span>` : ''}
       </button>
     </div>
 
@@ -1347,6 +1453,8 @@ window.setAdminSection = function (sec) {
   ADMIN_CACHE.section = sec;
   if (sec === 'inbox') {
     markInboxAsSeen();
+  } else if (sec === 'reports') {
+    markReportsAsSeen();
   }
   renderAdminDashboardBody();
 };
@@ -1577,23 +1685,35 @@ function renderAdminSectionContent() {
     }
     box.innerHTML = `
       <div class="space-y-2.5">
+        <button onclick="adminClearAllReports()" class="w-full py-2 rounded-2xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-extrabold">
+          🗑 ${isRu ? 'Очистить все жалобы' : 'Barcha shikoyatlarni tozalash'}
+        </button>
         ${ADMIN_CACHE.reports.map(rep => {
           const target = ADMIN_CACHE.userMap[rep.reported_id] || ADMIN_CACHE.users.find(u => u.id === rep.reported_id);
           const reporter = ADMIN_CACHE.userMap[rep.reporter_id] || ADMIN_CACHE.users.find(u => u.id === rep.reporter_id);
+          const targetIdLabel = getUserDisplayId(target, rep.reported_id);
+          const reporterIdLabel = getUserDisplayId(reporter, rep.reporter_id);
           const photo = target?.photos?.[0] || 'https://placehold.co/100';
           const dateStr = rep.created_at ? new Date(rep.created_at).toLocaleString() : '';
 
           return `
             <div class="bg-white rounded-2xl p-3.5 border border-rose-200 space-y-2.5 shadow-sm">
               <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2.5">
-                  <img src="${photo}" onerror="this.src='https://placehold.co/100'" class="w-11 h-11 rounded-full object-cover border border-rose-200" />
-                  <div>
-                    <div class="text-xs font-extrabold text-rose-700">🚨 ${target ? `${target.first_name}, ${target.age}` : (rep.reported_id || 'User')}</div>
-                    <div class="text-[11px] text-slate-500">${isRu ? 'От:' : 'Kimdan:'} ${reporter ? reporter.first_name : (rep.reporter_id || '-')}</div>
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <img src="${photo}" onerror="this.src='https://placehold.co/100'" class="w-11 h-11 rounded-full object-cover border border-rose-200 shrink-0" />
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-rose-700 truncate">
+                      🚨 ${target ? `${target.first_name}, ${target.age}` : 'User'} <span class="text-[10px] font-bold text-slate-500">(ID: ${targetIdLabel})</span>
+                    </div>
+                    <div class="text-[11px] text-slate-500 truncate">
+                      ${isRu ? 'От:' : 'Kimdan:'} ${reporter ? reporter.first_name : 'User'} <span class="text-[10px] text-slate-400">(ID: ${reporterIdLabel})</span>
+                    </div>
                     <div class="text-[10px] text-slate-400">${dateStr}</div>
                   </div>
                 </div>
+                <button onclick="adminDeleteReport('${rep.id}')" title="${isRu ? 'Удалить жалобу' : "Shikoyatni o'chirish"}" class="px-2.5 py-1.5 rounded-xl bg-rose-100 text-rose-700 text-xs font-bold shrink-0">
+                  🗑
+                </button>
               </div>
 
               <p class="text-sm text-slate-800 bg-rose-50/60 rounded-xl p-2.5">${escapeAdminHtml(rep.reason || rep.message || '')}</p>
@@ -1655,6 +1775,36 @@ window.adminClearAllInbox = async function () {
   markInboxAsSeen();
   renderAdminDashboardBody();
   adminToast(isRu ? 'Очищено ✓' : 'Tozalandi ✓');
+};
+
+window.adminDeleteReport = async function (id) {
+  if (typeof sb === 'undefined') return;
+  const isRu = typeof APP_STATE !== 'undefined' && APP_STATE.lang === 'ru';
+  const { error } = await sb.from('reports').delete().eq('id', id);
+  if (!error) {
+    ADMIN_CACHE.reports = ADMIN_CACHE.reports.filter(r => String(r.id) !== String(id));
+    syncAdminNavTab();
+    renderAdminDashboardBody();
+    adminToast(isRu ? 'Жалоба удалена ✓' : "Shikoyat o'chirildi ✓");
+  } else {
+    adminToast(error.message, true);
+  }
+};
+
+window.adminClearAllReports = async function () {
+  if (typeof sb === 'undefined') return;
+  const isRu = typeof APP_STATE !== 'undefined' && APP_STATE.lang === 'ru';
+  if (!confirm(isRu ? 'Удалить все жалобы?' : "Barcha shikoyatlarni o'chirmoqchimisiz?")) return;
+
+  const { error } = await sb.from('reports').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  if (!error) {
+    ADMIN_CACHE.reports = [];
+    markReportsAsSeen();
+    renderAdminDashboardBody();
+    adminToast(isRu ? 'Все жалобы удалены ✓' : 'Barcha shikoyatlar tozalandi ✓');
+  } else {
+    adminToast(error.message, true);
+  }
 };
 
 function renderAdminUsersList() {
@@ -1815,8 +1965,13 @@ window.sendAdminDirectReply = async function (userId) {
 window.openAdminReportChat = async function (user1Id, user2Id) {
   if (typeof sb === 'undefined') return;
   const isRu = typeof APP_STATE !== 'undefined' && APP_STATE.lang === 'ru';
+  await ensureUsersInMap([user1Id, user2Id]);
+
   const u1 = ADMIN_CACHE.userMap[user1Id] || ADMIN_CACHE.users.find(u => u.id === user1Id);
   const u2 = ADMIN_CACHE.userMap[user2Id] || ADMIN_CACHE.users.find(u => u.id === user2Id);
+  const u1IdLabel = getUserDisplayId(u1, user1Id);
+  const u2IdLabel = getUserDisplayId(u2, user2Id);
+  const isTargetBlocked = !!(u2 && u2.is_blocked);
 
   const old = document.getElementById('baxt-admin-chat-modal');
   if (old) old.remove();
@@ -1827,17 +1982,29 @@ window.openAdminReportChat = async function (user1Id, user2Id) {
   modal.innerHTML = `
     <div class="bg-[#effaf5] w-full max-w-md h-[85vh] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
       <div class="bg-white px-4 py-3 border-b border-[#dbece4] flex items-center justify-between gap-2">
-        <div class="min-w-0">
+        <div class="min-w-0 space-y-0.5">
           <div class="text-xs font-extrabold text-teal-800 truncate">
-            💬 ${u1 ? u1.first_name : 'User 1'} ↔ ${u2 ? u2.first_name : 'User 2'}
+            💬 ${u1 ? u1.first_name : 'User 1'} <span class="font-bold text-slate-500">(ID: ${u1IdLabel})</span>
+            ↔
+            ${u2 ? u2.first_name : 'User 2'} <span class="font-bold text-rose-600">(ID: ${u2IdLabel})</span>
           </div>
-          <div class="text-[10px] text-slate-400">${isRu ? 'История переписки (жалоба)' : 'Shikoyat bo‘yicha chat tarixi'}</div>
+          <div class="text-[10px] text-slate-400">${isRu ? 'История переписки (жалоба)' : "Shikoyat bo'yicha chat tarixi"}</div>
         </div>
-        <button onclick="document.getElementById('baxt-admin-chat-modal')?.remove()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-700 font-bold">✕</button>
+        <button onclick="document.getElementById('baxt-admin-chat-modal')?.remove()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-700 font-bold shrink-0">✕</button>
       </div>
       <div id="admin-report-chat-body" class="flex-1 overflow-y-auto p-3 space-y-2">
         <div class="text-center text-xs text-slate-500 py-8">${isRu ? 'Загрузка сообщений...' : 'Xabarlar yuklanmoqda...'}</div>
       </div>
+      ${
+        u2
+          ? `<div class="bg-white px-4 py-2.5 border-t border-[#dbece4] flex items-center gap-2">
+              <button onclick="adminToggleBlock('${u2.id}', ${isTargetBlocked}); document.getElementById('baxt-admin-chat-modal')?.remove();"
+                class="flex-1 py-2.5 rounded-xl ${isTargetBlocked ? 'bg-emerald-600' : 'bg-rose-600'} text-white text-xs font-extrabold">
+                ${isTargetBlocked ? (isRu ? `✅ Разблокировать ${u2.first_name}` : `✅ ${u2.first_name} ni blokdan chiqarish`) : (isRu ? `🚫 Заблокировать ${u2.first_name}` : `🚫 ${u2.first_name} ni bloklash`)}
+              </button>
+            </div>`
+          : ''
+      }
     </div>
   `;
   document.body.appendChild(modal);
@@ -1864,6 +2031,7 @@ window.openAdminReportChat = async function (user1Id, user2Id) {
     .map(m => {
       const isTarget = m.sender_id === user2Id;
       const senderName = isTarget ? (u2?.first_name || 'Reported') : (u1?.first_name || 'Reporter');
+      const senderIdLabel = isTarget ? u2IdLabel : u1IdLabel;
       const txt = m.text || m.content || m.message || '';
       const media = m.media_url || m.image_url || m.video_url || m.audio_url || '';
       const timeStr = m.created_at ? new Date(m.created_at).toLocaleString() : '';
@@ -1873,7 +2041,7 @@ window.openAdminReportChat = async function (user1Id, user2Id) {
           <div class="max-w-[82%] rounded-2xl p-2.5 text-xs shadow-sm ${
             isTarget ? 'bg-white border border-rose-200 text-slate-800' : 'bg-teal-600 text-white'
           }">
-            <div class="text-[10px] font-extrabold opacity-75 mb-1">${senderName} ${isTarget ? '🚨' : ''}</div>
+            <div class="text-[10px] font-extrabold opacity-75 mb-1">${senderName} (ID: ${senderIdLabel}) ${isTarget ? '🚨' : ''}</div>
             ${media ? `<a href="${media}" target="_blank" class="underline block mb-1 break-all">📎 Media fayl</a>` : ''}
             ${txt ? `<div class="whitespace-pre-wrap">${escapeAdminHtml(txt)}</div>` : ''}
             <div class="text-[9px] opacity-60 mt-1 text-right">${timeStr}</div>
@@ -1882,6 +2050,8 @@ window.openAdminReportChat = async function (user1Id, user2Id) {
       `;
     })
     .join('');
+
+  bodyEl.scrollTop = bodyEl.scrollHeight;
 };
 
 window.adminRemoveUserBlock = async function (blockerId, blockedId) {
@@ -2036,6 +2206,7 @@ window.adminToggleBlock = async function (userId, currentlyBlocked) {
   if (!error) {
     const target = ADMIN_CACHE.users.find(u => u.id === userId);
     if (target) target.is_blocked = nextVal;
+    if (ADMIN_CACHE.userMap[userId]) ADMIN_CACHE.userMap[userId].is_blocked = nextVal;
     await fetchAdminUserCounts();
     renderAdminDashboardBody();
   }
@@ -2061,6 +2232,7 @@ document.addEventListener('DOMContentLoaded', () => {
   upgradeBaxtBottomNav();
   if (ensureAdminState()) {
     loadAdminDashboardData(false);
+    checkAdminNewAlerts();
   } else {
     checkUserUnreadAdminReplies();
   }
@@ -2080,6 +2252,14 @@ if (!_userAdminReplyTimer) {
       checkUserUnreadAdminReplies();
     }
   }, 8000);
+}
+
+if (!_adminAlertTimer) {
+  _adminAlertTimer = setInterval(() => {
+    if (isCurrentUserAdmin()) {
+      checkAdminNewAlerts();
+    }
+  }, 15000);
 }
 
 let _adminBootTries = 0;
