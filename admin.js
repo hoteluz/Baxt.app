@@ -94,6 +94,30 @@ function getSettingKey(regex, fallback, excludeRegex) {
   );
 }
 
+function getFreeLimitValues() {
+  const s = (typeof APP_STATE !== 'undefined' && APP_STATE.settings) || {};
+  const swipeKey = getSettingKey(/free.*swipe|daily_swipes/i, 'free_daily_swipes', /premium/i);
+  const superKey = getSettingKey(/free.*super/i, 'free_daily_superlikes', /premium/i);
+  return {
+    swipeKey,
+    superKey,
+    likes: Number(s[swipeKey] ?? 3),
+    supers: Number(s[superKey] ?? 1)
+  };
+}
+
+function getPremiumLimitValues() {
+  const s = (typeof APP_STATE !== 'undefined' && APP_STATE.settings) || {};
+  const swipeKey = getSettingKey(/premium.*swipe/i, 'premium_daily_swipes');
+  const superKey = getSettingKey(/premium.*super/i, 'premium_daily_superlikes');
+  return {
+    swipeKey,
+    superKey,
+    likes: Number(s[swipeKey] ?? 30),
+    supers: Number(s[superKey] ?? 3)
+  };
+}
+
 function getAllInboxItems() {
   return [
     ...ADMIN_CACHE.adminMessages.map(m => ({ ...m, _src: 'admin_messages' })),
@@ -455,13 +479,13 @@ window.renderProfileTab = function () {
 
   const s = (typeof APP_STATE !== 'undefined' && APP_STATE.settings) || {};
   const price = Number(s.premium_price_uzs || 45000);
-  const swipeKey = getSettingKey(/swipe/i, 'free_daily_swipes');
-  const superKey = getSettingKey(/super/i, 'free_daily_super_likes');
-  const maxLikes = Number(s[swipeKey] ?? 3);
-  const maxSuper = prem ? 3 : Number(s[superKey] ?? 1);
+  const freeLimits = getFreeLimitValues();
+  const premLimits = getPremiumLimitValues();
+  const maxLikes = prem ? premLimits.likes : freeLimits.likes;
+  const maxSuper = prem ? premLimits.supers : freeLimits.supers;
 
-  const usedLikes = Number(APP_STATE?.dailySwipesUsed ?? p.daily_swipes_used ?? 0);
-  const usedSuper = Number(APP_STATE?.dailySuperUsed ?? p.daily_super_used ?? 0);
+  const usedLikes = Number(APP_STATE?.todaySwipes ?? APP_STATE?.dailySwipesUsed ?? p.daily_swipes_used ?? 0);
+  const usedSuper = Number(APP_STATE?.todaySuperlikes ?? APP_STATE?.dailySuperUsed ?? p.daily_super_used ?? 0);
   const leftLikes = Math.max(0, maxLikes - usedLikes);
   const leftSuper = Math.max(0, maxSuper - usedSuper);
   const replyCnt = ADMIN_CACHE.userUnreadAdminReplies || 0;
@@ -501,11 +525,15 @@ window.renderProfileTab = function () {
 
       <div class="p-3 rounded-2xl bg-[#effaf5] border border-[#dbece4] space-y-2 text-xs">
         <div class="font-bold text-slate-700">
-          ${isRu ? 'Дневной лимит бесплатных предложений:' : "Kunlik bepul taklif jo'natish limiti:"}
+          ${
+            prem
+              ? (isRu ? 'Дневной лимит Premium предложений:' : "Kunlik Premium taklif jo'natish limiti:")
+              : (isRu ? 'Дневной лимит бесплатных предложений:' : "Kunlik bepul taklif jo'natish limiti:")
+          }
         </div>
         <div class="flex flex-wrap items-center gap-2 font-extrabold">
           <span class="px-2.5 py-1 rounded-lg bg-white border border-[#dbece4] text-teal-800">
-            💍 ${prem ? '∞' : `${leftLikes}/${maxLikes}`}
+            💍 ${leftLikes}/${maxLikes}
           </span>
           <span class="px-2.5 py-1 rounded-lg bg-white border border-[#dbece4] text-amber-700">
             ⭐ ${leftSuper} ${isRu ? 'особое предложение' : 'ta muhim taklif'}
@@ -518,7 +546,7 @@ window.renderProfileTab = function () {
           <div class="text-xs font-extrabold text-amber-900">${isRu ? '👑 Premium подписка' : '👑 Premium obunasi'}</div>
           <div class="text-[11px] text-amber-700">${
             prem
-              ? isRu ? 'Подписка активна · Безлимит предложений' : 'Obuna faol · Cheksiz taklif'
+              ? (isRu ? `Подписка активна · До ${premLimits.likes} предложений/день` : `Obuna faol · Kuniga ${premLimits.likes} ta taklif`)
               : `${price.toLocaleString()} ${isRu ? 'сум / мес' : "so'm / oy"}`
           }</div>
           ${
@@ -810,10 +838,8 @@ function renderNormalPremiumPage(showBackToAdmin) {
   const premDates = prem ? getPremiumDateRange(p) : null;
   const s = (typeof APP_STATE !== 'undefined' && APP_STATE.settings) || {};
   const price = Number(s.premium_price_uzs || 45000);
-  const swipeKey = getSettingKey(/swipe/i, 'free_daily_swipes');
-  const superKey = getSettingKey(/super/i, 'free_daily_super_likes');
-  const freeLikes = Number(s[swipeKey] ?? 3);
-  const freeSuper = Number(s[superKey] ?? 1);
+  const freeLimits = getFreeLimitValues();
+  const premLimits = getPremiumLimitValues();
 
   container.innerHTML = `
     <div class="p-4 space-y-4 pb-24">
@@ -831,8 +857,8 @@ function renderNormalPremiumPage(showBackToAdmin) {
           <span class="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-bold">${isRu ? 'Лимит 24ч' : '24 soatlik limit'}</span>
         </div>
         <ul class="space-y-1.5 text-xs text-slate-600">
-          <li>• ${isRu ? 'Предложения:' : 'Taklif yuborish:'} <b>${freeLikes} ${isRu ? 'шт' : 'ta'}</b></li>
-          <li>• ${isRu ? 'Особые предложения:' : 'Muhim taklif:'} <b>${freeSuper} ${isRu ? 'шт' : 'ta'}</b></li>
+          <li>• ${isRu ? 'Предложения:' : 'Taklif yuborish:'} <b>${freeLimits.likes} ${isRu ? 'шт' : 'ta'}</b></li>
+          <li>• ${isRu ? 'Особые предложения:' : 'Muhim taklif:'} <b>${freeLimits.supers} ${isRu ? 'шт' : 'ta'}</b></li>
           <li>• ${isRu ? 'Предложения и гости:' : 'Taklif yuborganlar va mehmonlar:'} ${isRu ? 'Скрыто (размыто)' : 'Xira (yopiq)'}</li>
         </ul>
       </div>
@@ -843,10 +869,10 @@ function renderNormalPremiumPage(showBackToAdmin) {
           <span class="px-2.5 py-1 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold">${price.toLocaleString()} ${isRu ? 'сум / мес' : "so'm / oy"}</span>
         </div>
         <ul class="space-y-1.5 text-xs text-amber-900 font-medium">
-          <li>✓ ${isRu ? 'Безлимитные предложения' : 'Cheksiz taklif yuborish'}</li>
+          <li>✓ ${isRu ? `До ${premLimits.likes} предложений в день (без спама, для серьёзного общения)` : `Kuniga ${premLimits.likes} ta taklif (spamsiz, jiddiy muloqot uchun)`}</li>
           <li>✓ ${isRu ? 'Просмотр всех предложений и гостей + чат' : "Kim taklif yuborgani va mehmonlarni ko'rish + yozish"}</li>
           <li>✓ ${isRu ? 'Анкета выше в поиске' : 'Qidiruvda anketangiz tepada ketma-ket turishi'}</li>
-          <li>✓ ${isRu ? '3 Особых предложения каждые 24 часа' : '24 soatda 3 ta Muhim taklif'}</li>
+          <li>✓ ${isRu ? `${premLimits.supers} Особых предложения каждые 24 часа` : `24 soatda ${premLimits.supers} ta Muhim taklif`}</li>
           <li>✓ ${isRu ? 'Загрузка и просмотр видео до 20с' : "20s video yuklash va boshqalar videosini ko'rish"}</li>
           <li>✓ ${isRu ? '5 редактирований в месяц + Premium значок' : 'Oyiga 5 ta tahrirlash limiti + Premium znachok'}</li>
         </ul>
@@ -1207,13 +1233,11 @@ function renderAdminDashboardBody() {
 
   const s = (typeof APP_STATE !== 'undefined' && APP_STATE.settings) || {};
   const currentPrice = Number(s.premium_price_uzs || 45000);
-  const swipeKey = getSettingKey(/swipe/i, 'free_daily_swipes');
-  const superKey = getSettingKey(/super/i, 'free_daily_super_likes');
+  const freeLimits = getFreeLimitValues();
+  const premLimits = getPremiumLimitValues();
   const phoneKey = getSettingKey(/phone|telefon|raqam/i, 'admin_phone', /telegram/i);
   const tgKey = getSettingKey(/telegram|tg/i, 'admin_telegram');
 
-  const freeLikes = Number(s[swipeKey] ?? 3);
-  const freeSuper = Number(s[superKey] ?? 1);
   const adminPhone = s[phoneKey] || '';
   const adminTg = s[tgKey] || '';
 
@@ -1245,16 +1269,35 @@ function renderAdminDashboardBody() {
       <div class="grid grid-cols-2 gap-2">
         <div>
           <label class="text-[10px] font-bold text-slate-500">${isRu ? 'Предложения' : 'Takliflar'}</label>
-          <input id="admin-free-swipes-input" type="number" value="${freeLikes}"
+          <input id="admin-free-swipes-input" type="number" value="${freeLimits.likes}"
             class="w-full mt-1 bg-[#effaf5] border border-[#dbece4] rounded-xl px-3 py-2 text-sm font-bold outline-none" />
         </div>
         <div>
           <label class="text-[10px] font-bold text-slate-500">${isRu ? 'Особые предложения' : 'Muhim takliflar'}</label>
-          <input id="admin-free-super-input" type="number" value="${freeSuper}"
+          <input id="admin-free-super-input" type="number" value="${freeLimits.supers}"
             class="w-full mt-1 bg-[#effaf5] border border-[#dbece4] rounded-xl px-3 py-2 text-sm font-bold outline-none" />
         </div>
       </div>
       <button type="button" onclick="saveAdminFreeLimits()" class="w-full py-2.5 rounded-xl bg-teal-600 text-white text-xs font-extrabold active:scale-95">
+        ${isRu ? 'Сохранить' : 'Saqlash'}
+      </button>
+    </div>
+
+    <div class="bg-white rounded-3xl p-4 border border-amber-200 shadow-sm space-y-2.5">
+      <div class="text-xs font-extrabold text-amber-900">👑 ${isRu ? 'Лимиты Premium тарифа (24ч)' : 'Premium tarif limitlari (24 soat)'}</div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-[10px] font-bold text-slate-500">${isRu ? 'Предложения' : 'Takliflar'}</label>
+          <input id="admin-prem-swipes-input" type="number" value="${premLimits.likes}"
+            class="w-full mt-1 bg-amber-50/70 border border-amber-200 rounded-xl px-3 py-2 text-sm font-bold outline-none" />
+        </div>
+        <div>
+          <label class="text-[10px] font-bold text-slate-500">${isRu ? 'Особые предложения' : 'Muhim takliflar'}</label>
+          <input id="admin-prem-super-input" type="number" value="${premLimits.supers}"
+            class="w-full mt-1 bg-amber-50/70 border border-amber-200 rounded-xl px-3 py-2 text-sm font-bold outline-none" />
+        </div>
+      </div>
+      <button type="button" onclick="saveAdminPremiumLimits()" class="w-full py-2.5 rounded-xl bg-amber-500 text-white text-xs font-extrabold active:scale-95">
         ${isRu ? 'Сохранить' : 'Saqlash'}
       </button>
     </div>
@@ -1885,13 +1928,27 @@ window.saveAdminPremiumPrice = async function () {
 window.saveAdminFreeLimits = async function () {
   const swipes = Number(document.getElementById('admin-free-swipes-input')?.value || 3);
   const superL = Number(document.getElementById('admin-free-super-input')?.value || 1);
-  const swipeKey = getSettingKey(/swipe/i, 'free_daily_swipes');
-  const superKey = getSettingKey(/super/i, 'free_daily_super_likes');
+  const { swipeKey, superKey } = getFreeLimitValues();
 
   const isRu = typeof APP_STATE !== 'undefined' && APP_STATE.lang === 'ru';
   const ok = await updateAppSettingsRow({ [swipeKey]: swipes, [superKey]: superL });
   adminToast(
     ok ? (isRu ? 'Лимиты обновлены ✓' : 'Limitlar yangilandi ✓') : (isRu ? 'Ошибка сохранения' : 'Saqlashda xatolik'),
+    !ok
+  );
+};
+
+window.saveAdminPremiumLimits = async function () {
+  const swipes = Number(document.getElementById('admin-prem-swipes-input')?.value || 30);
+  const superL = Number(document.getElementById('admin-prem-super-input')?.value || 3);
+  const { swipeKey, superKey } = getPremiumLimitValues();
+
+  const isRu = typeof APP_STATE !== 'undefined' && APP_STATE.lang === 'ru';
+  const ok = await updateAppSettingsRow({ [swipeKey]: swipes, [superKey]: superL });
+  adminToast(
+    ok
+      ? (isRu ? 'Лимиты Premium обновлены ✓' : 'Premium limitlari yangilandi ✓')
+      : (isRu ? 'Ошибка сохранения' : 'Saqlashda xatolik'),
     !ok
   );
 };
